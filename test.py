@@ -8,7 +8,7 @@ with sync_playwright() as pw:
  page.goto(sys.argv[1] if len(sys.argv)>1 else Path('index.html').resolve().as_uri())
  page.click('#sample',timeout=5000)
  def check(expected):
-  page.wait_for_function("!document.querySelector('#sample').disabled",timeout=6000)
+  page.wait_for_function("!document.querySelector('#sample').disabled",timeout=30000)
   msg=page.inner_text('#result')
   print(msg)
   assert expected in msg
@@ -30,4 +30,25 @@ with sync_playwright() as pw:
  page.set_input_files('#openVolume',item(archive[:-1]))
  check('Invalid')
  assert page.locator('#downloads a').count()==0
+ import hashlib
+ base=os.urandom(2**21)
+ page.check('#adaptive')
+ page.set_input_files('#choose',[item(base,'a'),item(b'insert'+base,'b')])
+ check('Round trip verified')
+ assert download(2)==b'insert'+base
+ import struct,json
+ meta=json.dumps([[[4,2]],[['old',[0]]]]).encode()
+ raw=b'TFP1'+struct.pack('<I',len(meta))+meta+bytes([4,7])
+ page.set_input_files('#openVolume',item(raw+hashlib.sha256(raw).digest()))
+ check('Checksum verified')
+ assert download(0)==bytes([7]*4)
+ if os.getenv('BENCHMARK'):
+  f=Path(os.environ['BENCHMARK'])
+  for adaptive in [False,True]:
+   page.set_checked('#adaptive',adaptive)
+   page.set_input_files('#choose',str(f.resolve()))
+   check('Round trip verified')
+   page.set_input_files('#openVolume',item(download(0)))
+   check('Checksum verified')
+   assert download(0)==f.read_bytes()
  b.close()
