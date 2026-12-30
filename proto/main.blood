@@ -1,0 +1,61 @@
+namespace tasiafs
+
+// Return zero when storing the original is cheaper.
+@export("tfs_pack")
+pub fn pack(src: [u8], mut dst: [u8]) -> i32 {
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < src.len() {
+        let start = i
+        let value = src[i]
+        i += 1
+        while i < src.len() && i - start < 255 && src[i] == value {
+            i += 1
+        }
+        if j + 2 >= src.len() || j + 2 > dst.len() { return 0 }
+        dst[j] = (i - start).to_u8()
+        dst[j + 1] = value
+        j += 2
+    }
+    j.to_i32()
+}
+
+@export("tfs_unpack")
+pub fn unpack(src: [u8], mut dst: [u8]) -> i32 {
+    if src.len() % 2 != 0 { return -1 }
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < src.len() {
+        let n = src[i].to_u64()
+        if n == 0 || n > dst.len() - j { return -1 }
+        let end = j + n
+        while j < end {
+            dst[j] = src[i + 1]
+            j += 1
+        }
+        i += 2
+    }
+    if j != dst.len() { return -1 }
+    j.to_i32()
+}
+
+@export("tfs_equal")
+pub fn equal(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a[i] != b[i] { return false }
+    }
+    true
+}
+
+test "runs, duplicates and invalid runs" {
+    let a: Vec<u8> = [4,4,4,4,4]
+    let b: Vec<u8> = [0,0,0,0,0]
+    assert pack(a, mut b) == 2
+    assert b[0] == 5 && b[1] == 4
+    let code: Vec<u8> = [5,4]
+    assert unpack(code, mut b) == 5
+    assert equal(a,b)
+    let bad: Vec<u8> = [6,4]
+    assert unpack(bad, mut b) == -1
+}

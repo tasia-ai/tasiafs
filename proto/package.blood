@@ -1,0 +1,5 @@
+Package {
+ name: "tasiafs"
+ version: "0.1.0"
+ ffi: Ffi { symbols: ["tfs_*"] }
+}
