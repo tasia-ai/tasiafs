@@ -121,6 +121,10 @@ async function packFrame(files,core,z,adaptive=false,deep=false){
    }
    const extra=universal(data,core,z,encoded.length,ui('maximum').checked)
    if(extra){encoded=extra.payload;codec=extra.codec}
+   if(ui('maximum').checked&&encoded.length>64){
+    const candidate=extended(data)
+    if(candidate.length<encoded.length){encoded=candidate;codec=11}
+   }
    blocks.push([data.length,encoded.length,codec])
    payload.push(encoded)
   }
@@ -128,7 +132,7 @@ async function packFrame(files,core,z,adaptive=false,deep=false){
  }
  const header=directory(blocks,entries)
  requireValid(header.length<=262144)
- const prefix=new Uint8Array([84,70,80,54,0,0,0,0])
+ const prefix=new Uint8Array([84,70,80,blocks.some(b=>b[2]===11)?56:54,0,0,0,0])
  new DataView(prefix.buffer).setUint32(4,header.length,true)
  const body=new Blob([prefix,header,...payload])
  return {archive:new Blob([body,await crypto.subtle.digest('SHA-256',await body.arrayBuffer())]),baseline:baseline+header.length+40}
@@ -139,7 +143,7 @@ async function restoreFrame(blob,core,z){
  requireValid(core('equal',new Uint8Array(await crypto.subtle.digest('SHA-256',body)),all.subarray(-32)))
  const view=new DataView(body.buffer)
  const version=view.getUint32(0)
- requireValid(version===0x54465031||version===0x54465032||version===0x54465033||version===0x54465034||version===0x54465036)
+ requireValid(version===0x54465031||version===0x54465032||version===0x54465033||version===0x54465034||version===0x54465036||version===0x54465038)
  let offset=8+view.getUint32(4,true)
  requireValid(offset<=262152 && offset<=body.length)
  const [blocks,entries]=version!==0x54465031?parseDirectory(body.subarray(8,offset)):JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body.subarray(8,offset)))
@@ -150,13 +154,13 @@ async function restoreFrame(blob,core,z){
   checkpoint()
   let c=tag
   if(version===0x54465031)c=m===n?0:1
-  requireValid(c===0?m===n:(c===1||c===2||(version>=0x54465033&&(c===3||c===4)||(version>=0x54465034&&c===5)||(version===0x54465036&&Number.isInteger(c)&&c>=6&&c<=10)))&&m<n)
+  requireValid(c===0?m===n:(c===1||c===2||(version>=0x54465033&&(c===3||c===4)||(version>=0x54465034&&c===5)||(version>=0x54465036&&Number.isInteger(c)&&c>=6&&c<=(version===0x54465038?11:10))))&&m<n)
   requireValid(Number.isInteger(n)&&Number.isInteger(m)&&m>0&&m<=n&&n<=BLOCK&&(size+=n)<=FRAME_LIMIT&&offset+m<=body.length)
   const data=body.subarray(offset,offset+m)
   offset+=m
   if(c>=6){
    await new Promise(resolve=>setTimeout(resolve,0))
-   chunks.push(decodeUniversal(c,data,n,core,z))
+   chunks.push(c===11?extended(data,n):decodeUniversal(c,data,n,core,z))
   }else if(c===3){
    requireValid(m>2)
    const ref=chunks[data[0]+256*data[1]]
@@ -232,7 +236,7 @@ async function run(files,opening=false){
   ui('comparison').textContent=comparison?comparison:opening?'':'Same blocks with 0.2 codecs · '+baseline.toLocaleString('en-US')+' bytes. Extra savings · '+(baseline-archive.size).toLocaleString('en-US')+' bytes.'
   ui('fill').style.width=Math.min(100,100*archive.size/(out.logical||1))+'%'
   ui('fill').style.background=diff<0?'#ffa087':'var(--a)'
-  ui('methods').textContent=out.solid?'Shared · '+out.solid:['Raw','RLE','Zstd','Delta','Mixer','GGUF','Stride','Context','BWT-Zstd','BWT-Context','Decimal'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
+  ui('methods').textContent=out.solid?'Shared · '+out.solid:['Raw','RLE','Zstd','Delta','Mixer','GGUF','Stride','Context','BWT-Zstd','BWT-Context','Decimal','Extended'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
   out.files.forEach(f=>download(f,f.name))
  }catch(err){ui('result').textContent='Could not process files. '+err.message}
  finally{ui("stop").hidden=true;buttons.forEach(b=>b.disabled=false)}
@@ -307,9 +311,20 @@ ui('project').onclick=()=>{
  run(async()=>{
   ui('result').textContent='Loading public source files…'
   return Promise.all(['collection.js','learned.js','universal.js','model.js','large.js','predictor.js'].map(async name=>{
+   const embedded=document.getElementById('src-'+name)
+   if(embedded)return new File([embedded.textContent],name)
    const response=await fetch(name,{credentials:'omit'})
    if(!response.ok)throw Error('Source demo requires a connection to this site.')
    return new File([await response.blob()],name)
   }))
  })
+}
+const dropTarget=ui('drop')
+dropTarget.ondragover=e=>{e.preventDefault();dropTarget.classList.add('over')}
+dropTarget.ondragleave=()=>dropTarget.classList.remove('over')
+dropTarget.ondrop=e=>{
+ e.preventDefault()
+ dropTarget.classList.remove('over')
+ const files=Array.from(e.dataTransfer.files)
+ if(files.length&&!ui('choose').disabled)run(files,files.length===1&&/\.tfs$/i.test(files[0].name))
 }

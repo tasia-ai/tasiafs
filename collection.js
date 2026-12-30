@@ -68,11 +68,11 @@ async function solidPack(files,maximum){
  }
  if(maximum&&plain.length<=524288){
   const input=plain
-  for(const mode of [1,2,3]){
-   ui('result').textContent='Learning shared contexts · '+mode+' / 3'
+  for(const mode of [1,2,3,4]){
+   ui('result').textContent='Learning shared contexts · '+mode+' / 4'
    await new Promise(resolve=>setTimeout(resolve,0));checkpoint()
-   if(mode===1||mode===3){
-    const coded=mode===3?learned(input):contextCodec(input)
+   if(mode===1||mode===3||mode===4){
+    const coded=mode===4?extended(input):mode===3?learned(input):contextCodec(input)
     if(coded.length<input.length)consider(input,coded,mode)
    }else{
     const {out,row}=bwt(input),coded=contextCodec(out)
@@ -80,7 +80,7 @@ async function solidPack(files,maximum){
    }
   }
  }
- const prefix=new Uint8Array([84,70,67,55,best.mode,0,0,0,0])
+ const prefix=new Uint8Array([84,70,67,best.mode===4?56:55,best.mode,0,0,0,0])
  new DataView(prefix.buffer).setUint32(5,plain.length,true)
  const body=new Blob([prefix,best.payload])
  return new Blob([body,await crypto.subtle.digest('SHA-256',await body.arrayBuffer())])
@@ -90,9 +90,9 @@ async function solidRestore(blob,core){
  const raw=new Uint8Array(await blob.arrayBuffer()),body=raw.subarray(0,-32)
  requireValid(core('equal',new Uint8Array(await crypto.subtle.digest('SHA-256',body)),raw.subarray(-32)))
  const n=new DataView(raw.buffer).getUint32(5,true),mode=body[4],coded=body.subarray(9)
- requireValid(mode<=3&&n>0&&n<=(mode===0?SOLID_LIMIT+524288:524288))
+ requireValid((body[3]===56?mode===4:mode<=3)&&n>0&&n<=(mode===0?SOLID_LIMIT+524288:524288))
  const z=await zstd(SOLID_LIMIT+524288)
- const bytes=mode===0?z(coded,n):mode===3?learned(coded,n):mode===1?contextCodec(coded,n):decodeUniversal(9,coded,n,core,z)
+ const bytes=mode===0?z(coded,n):mode===4?extended(coded,n):mode===3?learned(coded,n):mode===1?contextCodec(coded,n):decodeUniversal(9,coded,n,core,z)
  const count=bytes[0],items=[],files=[]
  requireValid(count>=2&&count<=128)
  let pos=1,logical=0
@@ -121,5 +121,5 @@ async function solidRestore(blob,core){
   files[id]=new File([bytes.subarray(pos,pos+size)],name)
   pos+=size
  }
- return {files,logical,solid:['Zstandard','Context','BWT + Context','Learned matches'][mode],count:1,unique:1,codecs:[]}
+ return {files,logical,solid:['Zstandard','Context','BWT + Context','Learned matches','Extended context'][mode],count:1,unique:1,codecs:[]}
 }

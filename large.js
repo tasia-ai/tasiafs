@@ -54,7 +54,7 @@ async function standardPack(files,core,z,adaptive,deep){
 }
 async function restore(blob,core,z){
  const magic=await blob.slice(0,4).text()
- if(magic==='TFC7')return solidRestore(blob,core)
+ if(magic==='TFC7'||magic==='TFC8')return solidRestore(blob,core)
  if(magic!=='TFSB')return restoreFrame(blob,core,z)
  const len=new DataView(await blob.slice(4,8).arrayBuffer()).getUint32(0,true)
  let offset=40+len

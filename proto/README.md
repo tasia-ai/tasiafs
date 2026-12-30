@@ -1,4 +1,4 @@
-# TasiaFS • Blood prototype 0.7
+# TasiaFS • Blood prototype 0.8
 
 [Run the example](https://tasia-ai.github.io/tasiafs/#demo) or open index.html in a modern browser. Choose files, download TasiaFS.tfs, then reopen it and download individual restored files. No server, npm or network request is needed to process files. The sample intentionally favors run-length encoding.
 
@@ -26,7 +26,7 @@ The legacy format is an in-memory archive, limited to 128 files, 32 MiB logical 
 
 ## TFP2 legacy reader and baseline
 
-The new writer selects the shortest of raw bytes, Blood RLE and Zstandard level 7 for each unique block. The independent Zstandard module in zstd.js comes from @bokuweb/zstd-wasm 0.0.28 (dist/web/zstd.wasm). See THIRD_PARTY.txt. Keep all nine scripts beside index.html for offline operation. Blood still owns byte comparison and RLE. The JS host implements adaptive selection, indexing and optional Gear-style splitting at 64–256 KiB. Fixed 256 KiB blocks remain the default.
+The new writer selects the shortest of raw bytes, Blood RLE and Zstandard level 7 for each unique block. The independent Zstandard module in zstd.js comes from @bokuweb/zstd-wasm 0.0.28 (dist/web/zstd.wasm). See THIRD_PARTY.txt. Keep all ten scripts beside index.html for offline operation. Blood still owns byte comparison and RLE. The JS host implements adaptive selection, indexing and optional Gear-style splitting at 64–256 KiB. Fixed 256 KiB blocks remain the default.
 
 TFP2 keeps the 8-byte prefix and SHA-256 trailer with new magic TFP2. All directory integers are little-endian. Two u16 counts (blocks, files) precede block descriptors (u32 original bytes, u32 stored bytes, u8 codec 0 raw / 1 RLE / 2 Zstd). Each file has u16 UTF-8 byte length, name bytes, u16 reference count and u16 block IDs. The reader limits total references to 640. Older readers cannot open TFP2.
 
@@ -111,3 +111,17 @@ Use a full clone, Linux, Python 3, Node 24 and Debian kgb 1.0b4+ds-14.1 (KGB Arc
     done
 
 The Node runner verifies filenames, order and all restored bytes. Columns are group, file count, original bytes, standard bytes, shared bytes, winning archive bytes and winning mode. Both encoders receive the same basenames in byte-sorted order, one archive per group. All headers and checksums are included. TasiaFS evaluates fixed blocks with GGUF and Maximum search enabled, Deep mode off. KGB −9 can use around 1.6 GB. These collections informed tuning and are not held-out evaluation data. Results are specific to this corpus and say nothing about relative runtime.
+
+## 0.8 • extended prediction and portable builds
+
+Maximum search now tries an additional model on independent blocks and solid streams. Word history, byte classes, nonadjacent bytes and periodic offsets feed two online weight tables. It wins only when its encoded representation is smaller. TFC8 mode 4 and TFP8 codec 11 identify the new streams. Existing readers for earlier formats are retained. The benchmarks use the same 127 inputs as 0.7, including the same seven historical website files. This is a development dataset. No external model files are required.
+
+### Downloads
+
+From the repository root run python3 desktop/bundle.py to build TasiaFS-0.8.html or python3 desktop/package.py with ziglang 0.13.0 to also build the Windows x64 ZIP. SHA256SUMS.txt covers the published downloads. The HTML embeds all JS, WebAssembly and third-party notices. File data stays local. The launcher writes the bundled app under LocalAppData and tries Edge app mode, then the default HTML application. It is unsigned. The offline app was browser-tested with networking disabled. The Windows launcher was cross-compiled and checked for the embedded bytes, but was not run on Windows. The prototype archives files and cannot mount volumes.
+
+### KGB Archiver 2 source experiment
+
+[SourceForge, KGB Archiver 2 beta 2](https://sourceforge.net/projects/kgbarchiver/files/KGB%20Archiver%202/2.0%20beta%202/) offers KGB_Archiver_2beta2_src.zip. The copy inspected had SHA-256 a2adc43f05d7fe03ef9f0cdee072cc5704ef939f055e8240bf9fd97db854ca7a. The PAQ7 engine in paq7/paq7.cpp was tested separately with a local stream harness, with NOASM, GNU C++98, -O3, -fwrapv and MEM set to 0x4000 shifted left by 9 before encoder construction. No PAQ7 code is included in TasiaFS.
+
+For each group we concatenated the original contents in LC_ALL=C basename order. A fresh process compressed the stream, flushed it, and another process decoded the known number of bytes. All decoded streams matched via cmp. This experiment excludes the file list and KGB container. It does not measure the Windows application's archive output and should not be ranked against complete TasiaFS archives.
