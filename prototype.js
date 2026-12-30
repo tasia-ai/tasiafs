@@ -3,13 +3,18 @@ const BLOCK=262144, LIMIT=32*1024*1024
 const requireValid=ok=>{if(!ok) throw Error('Invalid, damaged or oversized TasiaFS volume.')}
 const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('')
 async function engine(){
- const {instance:{exports:e}}=await WebAssembly.instantiate(Uint8Array.from(atob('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'),c=>c.charCodeAt(0)))
+ const {instance:{exports:e}}=await WebAssembly.instantiate(Uint8Array.from(atob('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'),c=>c.charCodeAt(0)))
  e.__wasm_call_ctors()
  const a=e.blood_alloc(BLOCK,16), b=e.blood_alloc(BLOCK,16)
  requireValid(a && b)
  return (op,x,y)=>{
   const mem=new Uint8Array(e.memory.buffer)
   mem.set(x,a)
+  if(op==='delta'){
+   mem.set(y,b)
+   requireValid(e.tfs_delta(a,x.length,b,y.length)===y.length)
+   return new Uint8Array(e.memory.buffer,b,y.length).slice()
+  }
   if(op==='equal'){mem.set(y,b);return e.tfs_equal(a,x.length,b,y.length)}
   const n=op==='pack'?e.tfs_pack(a,x.length,b,BLOCK):e.tfs_unpack(a,x.length,b,y)
   requireValid(n>=0 && (op==='pack'||n===y))
@@ -62,12 +67,16 @@ function parseDirectory(buf){
  requireValid(pos===buf.length)
  return [blocks,entries]
 }
-async function pack(files,core,z,adaptive=false){
+async function pack(files,core,z,adaptive=false,deep=false){
+ let baseline=0
+ const originals=[], perPosition=new Map()
  const table=new Map(),blocks=[],entries=[],payload=[]
  requireValid(files.length && files.length<=128 && files.reduce((s,f)=>s+f.size,0)<=LIMIT)
  for(const file of files){
   const ids=[]
   for await(const data of split(file,adaptive)){
+   ui('result').textContent='Packing '+(entries.length+1)+' / '+files.length+' · block '+(ids.length+1)
+   if(deep||ids.length%8===0)await new Promise(resolve=>setTimeout(resolve,0))
    const key=await digest(data)
    let item=table.get(key)
    if(item && core('equal',item.data,data)){ids.push(item.id);continue}
@@ -76,6 +85,31 @@ async function pack(files,core,z,adaptive=false){
    let encoded=core('pack',data),codec=encoded===data?0:1
    const compressed=z(data)
    if(compressed.length<encoded.length){encoded=compressed;codec=2}
+   baseline+=encoded.length
+   // First block at this position in a previous file. No forward references.
+   const pos=ids.length-1,base=perPosition.get(pos)
+   if(base!==undefined && originals[base].length===data.length && encoded.length>2){
+    const ref=originals[base]
+    let matches=0
+    for(let i=0;i<64;i++) {
+     const k=Math.floor((i+((i*37+13)%64+0.5)/64)*data.length/64)
+     if(ref[k]===data[k])matches++
+    }
+    if(matches>=8){
+     const patch=z(core('delta',ref,data))
+     if(patch.length+2<encoded.length){
+      encoded=new Uint8Array(patch.length+2)
+      new DataView(encoded.buffer).setUint16(0,base,true)
+      encoded.set(patch,2);codec=3
+     }
+    }
+   }
+   if(base===undefined)perPosition.set(pos,blocks.length)
+   originals.push(data)
+   if(deep && encoded.length>4){
+    const mixed=mixBits(data)
+    if(mixed.length<encoded.length){encoded=mixed;codec=4}
+   }
    blocks.push([data.length,encoded.length,codec])
    payload.push(encoded)
   }
@@ -83,10 +117,10 @@ async function pack(files,core,z,adaptive=false){
  }
  const header=directory(blocks,entries)
  requireValid(header.length<=262144)
- const prefix=new Uint8Array([84,70,80,50,0,0,0,0])
+ const prefix=new Uint8Array([84,70,80,51,0,0,0,0])
  new DataView(prefix.buffer).setUint32(4,header.length,true)
  const body=new Blob([prefix,header,...payload])
- return new Blob([body,await crypto.subtle.digest('SHA-256',await body.arrayBuffer())])
+ return {archive:new Blob([body,await crypto.subtle.digest('SHA-256',await body.arrayBuffer())]),baseline:baseline+header.length+40}
 }
 async function restore(blob,core,z){
  requireValid(blob.size>=40 && blob.size<=LIMIT+262184)
@@ -94,20 +128,30 @@ async function restore(blob,core,z){
  requireValid(core('equal',new Uint8Array(await crypto.subtle.digest('SHA-256',body)),all.subarray(-32)))
  const view=new DataView(body.buffer)
  const version=view.getUint32(0)
- requireValid(version===0x54465031||version===0x54465032)
+ requireValid(version===0x54465031||version===0x54465032||version===0x54465033)
  let offset=8+view.getUint32(4,true)
  requireValid(offset<=262152 && offset<=body.length)
- const [blocks,entries]=version===0x54465032?parseDirectory(body.subarray(8,offset)):JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body.subarray(8,offset)))
+ const [blocks,entries]=version!==0x54465031?parseDirectory(body.subarray(8,offset)):JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body.subarray(8,offset)))
  requireValid(Array.isArray(blocks)&&blocks.length<=640&&Array.isArray(entries)&&entries.length>0&&entries.length<=128)
  let size=0,logical=0,count=0
- const chunks=blocks.map(([n,m,c])=>{
+ const chunks=[]
+ for(const [n,m,tag] of blocks){
+  let c=tag
   if(version===0x54465031)c=m===n?0:1
-  requireValid(c===0?m===n:(c===1||c===2)&&m<n)
+  requireValid(c===0?m===n:(c===1||c===2||(version===0x54465033&&(c===3||c===4)))&&m<n)
   requireValid(Number.isInteger(n)&&Number.isInteger(m)&&m>0&&m<=n&&n<=BLOCK&&(size+=n)<=LIMIT&&offset+m<=body.length)
   const data=body.subarray(offset,offset+m)
   offset+=m
-  return c===0?data:c===2?z(data,n):core('unpack',data,n)
- })
+  if(c===3){
+   requireValid(m>2)
+   const ref=chunks[data[0]+256*data[1]]
+   requireValid(ref && ref.length===n)
+   chunks.push(core('delta',ref,z(data.subarray(2),n)))
+  }else if(c===4){
+   await new Promise(resolve=>setTimeout(resolve,0))
+   chunks.push(mixBits(data,n))
+  }else chunks.push(c===0?data:c===2?z(data,n):core('unpack',data,n))
+ }
  requireValid(offset===body.length)
  const files=entries.map(([name,ids])=>{
   requireValid(typeof name==='string'&&name.length>0&&name.length<=512&&Array.isArray(ids)&&(count+=ids.length)<=640)
@@ -133,10 +177,11 @@ async function run(files,opening=false){
  buttons.forEach(b=>b.disabled=true)
  links.forEach(url=>URL.revokeObjectURL(url));links=[]
  ui('downloads').replaceChildren()
+ ui('metrics').hidden=true
  ui('result').textContent='Checking blocks…'
  try{
   const core=await engine(),z=await zstd()
-  const archive=opening?files[0]:await pack(files,core,z,ui("adaptive").checked)
+  const {archive,baseline}=opening?{archive:files[0]}:await pack(files,core,z,ui("adaptive").checked,ui("deep").checked)
   const out=await restore(archive,core,z)
   if(!opening){
    requireValid(files.length===out.files.length)
@@ -147,7 +192,13 @@ async function run(files,opening=false){
   }
   ui('result').textContent=(opening?'Checksum verified':'Round trip verified')+' · '+out.logical.toLocaleString('en-US')+' bytes → '+archive.size.toLocaleString('en-US')+' bytes on disk · '+out.unique+' unique blocks out of '+out.count
   const diff=out.logical-archive.size
-  ui('result').textContent+=' · '+(diff>0?'Saved ':diff<0?'Grew by ':'No change · ')+Math.abs(diff).toLocaleString('en-US')+' bytes'+(out.logical?' ('+(100*Math.abs(diff)/out.logical).toFixed(3)+'%)':'')+' · '+['Raw','RLE','Zstd'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
+  ui('metrics').hidden=false
+  ui('gain').textContent=out.logical?(diff<0?'Grew by ':'Saved ')+(100*Math.abs(diff)/out.logical).toFixed(3)+'%':'Empty volume'
+  ui('sizes').textContent=Math.abs(diff).toLocaleString('en-US')+' bytes '+(diff<0?'added':'saved')
+  ui('comparison').textContent=opening?'':'Same blocks with 0.2 codecs · '+baseline.toLocaleString('en-US')+' bytes. Extra savings · '+(baseline-archive.size).toLocaleString('en-US')+' bytes.'
+  ui('fill').style.width=Math.min(100,100*archive.size/(out.logical||1))+'%'
+  ui('fill').style.background=diff<0?'#ffa087':'var(--a)'
+  ui('methods').textContent=['Raw','RLE','Zstd','Delta','Mixer'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
   out.files.forEach(f=>download(f,f.name))
  }catch(err){ui('result').textContent='Could not process files. '+err.message}
  finally{buttons.forEach(b=>b.disabled=false)}
@@ -160,4 +211,27 @@ for(const id of ['choose','openVolume'])ui(id).onchange=e=>{
  const files=Array.from(e.target.files)
  e.target.value=''
  if(files.length)run(files,id==='openVolume')
+}
+
+function noise(n){
+ let seed=1234567
+ return Uint8Array.from({length:n},()=>{
+  seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5
+  return seed&255
+ })
+}
+ui('snap').onclick=()=>{
+ ui('adaptive').checked=false;ui('deep').checked=false
+ const master=noise(BLOCK*4)
+ run(Array.from({length:16},(_,i)=>{
+  const data=master.slice()
+  for(let k=0;k<data.length;k+=4096)data[k+i]^=i+1
+  return new File([data],'snapshot-'+i+'.bin')
+ }))
+}
+ui('sensor').onclick=()=>{
+ ui('adaptive').checked=false;ui('deep').checked=true
+ const bytes=noise(BLOCK)
+ for(let i=0;i<bytes.length;i++)bytes[i]&=31
+ run([new File([bytes],'sensor.bin')])
 }

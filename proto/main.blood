@@ -59,3 +59,22 @@ test "runs, duplicates and invalid runs" {
     let bad: Vec<u8> = [6,4]
     assert unpack(bad, mut b) == -1
 }
+
+// A second application of this transform restores the original block.
+@export("tfs_delta")
+pub fn delta(base: [u8], mut block: [u8]) -> i32 {
+    if base.len() != block.len() { return -1 }
+    for i in 0..base.len() {
+        block[i] = block[i] ^ base[i]
+    }
+    block.len().to_i32()
+}
+
+test "delta is reversible" {
+    let a: Vec<u8> = [0, 7, 255]
+    let b: Vec<u8> = [1, 7, 0]
+    assert delta(a, mut b) == 3
+    assert b[0] == 1 && b[1] == 0 && b[2] == 255
+    assert delta(a, mut b) == 3
+    assert b[0] == 1 && b[1] == 7 && b[2] == 0
+}

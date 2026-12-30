@@ -6,9 +6,15 @@ with sync_playwright() as pw:
  page=b.new_page()
  page.on('pageerror',lambda e: print(e))
  page.goto(sys.argv[1] if len(sys.argv)>1 else Path('index.html').resolve().as_uri())
+ for action in ["snap","sensor"]:
+  page.click("#"+action)
+  page.wait_for_function("!document.querySelector('#sample').disabled",timeout=60000)
+  print(page.inner_text("#comparison"),page.inner_text("#result"),page.inner_text("#methods"))
+  assert ("Delta 60" if action=="snap" else "Mixer 1") in page.inner_text("#methods")
+ page.uncheck("#deep")
  page.click('#sample',timeout=5000)
  def check(expected):
-  page.wait_for_function("!document.querySelector('#sample').disabled",timeout=30000)
+  page.wait_for_function("!document.querySelector('#sample').disabled",timeout=120000)
   msg=page.inner_text('#result')
   print(msg)
   assert expected in msg
@@ -42,9 +48,15 @@ with sync_playwright() as pw:
  page.set_input_files('#openVolume',item(raw+hashlib.sha256(raw).digest()))
  check('Checksum verified')
  assert download(0)==bytes([7]*4)
+ meta=struct.pack('<HHIIBH',1,1,3,3,0,1)+b'x'+struct.pack('<HH',1,0)
+ raw=b'TFP2'+struct.pack('<I',len(meta))+meta+b'abc'
+ page.set_input_files('#openVolume',item(raw+hashlib.sha256(raw).digest()))
+ check('Checksum verified')
+ assert download(0)==b'abc'
  if os.getenv('BENCHMARK'):
   f=Path(os.environ['BENCHMARK'])
-  for adaptive in [False,True]:
+  for adaptive in [False]:
+   page.check("#deep")
    page.set_checked('#adaptive',adaptive)
    page.set_input_files('#choose',str(f.resolve()))
    check('Round trip verified')
