@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
 const assert=require('node:assert/strict')
 let source=''
-for(const script of ['zstd','model','large','predictor','universal','prototype']){
+for(const script of ['zstd','model','large','predictor','universal','collection','learned','prototype']){
  let code=fs.readFileSync(script+'.js','utf8')
  if(script==='prototype')code=code.split('const ui=')[0]+'const ui=id=>({checked:["gguf","maximum"].includes(id)})'
  source+=code+'\n'

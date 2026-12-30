@@ -13,6 +13,14 @@ async function sameBytes(a,b){
  return true
 }
 async function pack(files,core,z,adaptive,deep){
+ const normal=await standardPack(files,core,z,adaptive,deep)
+ if(files.length<2||files.reduce((s,f)=>s+f.size,0)>SOLID_LIMIT||!ui('shared').checked)return normal
+ ui('result').textContent='Comparing cross-file dictionaries…'
+ const solid=await solidPack(files,ui('maximum').checked)
+ const comparison='Separate blocks · '+normal.archive.size.toLocaleString('en-US')+' bytes. Shared history · '+solid.size.toLocaleString('en-US')+' bytes.'
+ return {...normal,comparison,normalSize:normal.archive.size,solidSize:solid.size,archive:solid.size<normal.archive.size?solid:normal.archive}
+}
+async function standardPack(files,core,z,adaptive,deep){
  if(files.reduce((s,f)=>s+f.size,0)<=FRAME_LIMIT)return packFrame(files,core,z,adaptive,deep)
  requireValid(files.length<=128)
  const parts=[],manifest=[],seen=new Map()
@@ -45,7 +53,9 @@ async function pack(files,core,z,adaptive,deep){
  return {archive:new Blob([prefix,header,await crypto.subtle.digest('SHA-256',header),...parts]),baseline:baseline+40+header.length}
 }
 async function restore(blob,core,z){
- if(await blob.slice(0,4).text()!=='TFSB')return restoreFrame(blob,core,z)
+ const magic=await blob.slice(0,4).text()
+ if(magic==='TFC7')return solidRestore(blob,core)
+ if(magic!=='TFSB')return restoreFrame(blob,core,z)
  const len=new DataView(await blob.slice(4,8).arrayBuffer()).getUint32(0,true)
  let offset=40+len
  requireValid(len<=16777216&&offset<=blob.size)

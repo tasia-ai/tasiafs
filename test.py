@@ -15,6 +15,7 @@ with sync_playwright() as pw:
    continue
   assert dict(snap="Delta 60",sensor="Mixer 1",telemetry="GGUF 1")[action] in page.inner_text("#methods")
  page.uncheck("#deep")
+ page.uncheck('#shared')  # isolate the original block deduplication example
  page.click('#sample',timeout=5000)
  def check(expected):
   page.wait_for_function("!document.querySelector('#sample').disabled",timeout=300000)

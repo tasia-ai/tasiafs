@@ -201,9 +201,11 @@ async function run(files,opening=false){
  ui('metrics').hidden=true
  ui('result').textContent='Checking blocks…'
  try{
+  if(typeof files==='function')files=await files()
+  checkpoint()
   const core=await engine(),z=await zstd()
-  let {archive,baseline}=opening?{archive:files[0]}:await pack(files,core,z,ui("adaptive").checked,ui("deep").checked)
-  let comparison=''
+  let {archive,baseline,comparison=""}=opening?{archive:files[0]}:await pack(files,core,z,ui("adaptive").checked,ui("deep").checked)
+
   if(!opening&&files.length===1&&ui('mp4').checked){
    const candidate=await mpEncode(files[0],z,ui('deep').checked)
    if(candidate){
@@ -222,6 +224,7 @@ async function run(files,opening=false){
   }
   ui('result').textContent=(opening?'Checksum verified':'Round trip verified')+' · '+out.logical.toLocaleString('en-US')+' bytes → '+archive.size.toLocaleString('en-US')+' bytes on disk · '+out.unique+' unique blocks out of '+out.count
   if(out.mp4)ui('result').textContent=ui('result').textContent.split(' on disk')[0]+' on disk · MP4 tracks · '+out.mp4+' samples'
+  if(out.solid)ui('result').textContent=ui('result').textContent.split(' on disk')[0]+' on disk · '+out.files.length+' files in one shared stream'
   const diff=out.logical-archive.size
   ui('metrics').hidden=false
   ui('gain').textContent=out.logical?(diff<0?'Grew by ':'Saved ')+(100*Math.abs(diff)/out.logical).toFixed(3)+'%':'Empty volume'
@@ -229,7 +232,7 @@ async function run(files,opening=false){
   ui('comparison').textContent=comparison?comparison:opening?'':'Same blocks with 0.2 codecs · '+baseline.toLocaleString('en-US')+' bytes. Extra savings · '+(baseline-archive.size).toLocaleString('en-US')+' bytes.'
   ui('fill').style.width=Math.min(100,100*archive.size/(out.logical||1))+'%'
   ui('fill').style.background=diff<0?'#ffa087':'var(--a)'
-  ui('methods').textContent=['Raw','RLE','Zstd','Delta','Mixer','GGUF','Stride','Context','BWT-Zstd','BWT-Context','Decimal'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
+  ui('methods').textContent=out.solid?'Shared · '+out.solid:['Raw','RLE','Zstd','Delta','Mixer','GGUF','Stride','Context','BWT-Zstd','BWT-Context','Decimal'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
   out.files.forEach(f=>download(f,f.name))
  }catch(err){ui('result').textContent='Could not process files. '+err.message}
  finally{ui("stop").hidden=true;buttons.forEach(b=>b.disabled=false)}
@@ -296,4 +299,17 @@ ui('multi').onclick=()=>{
  const csv=['time,sensor,temperature,load\n']
  for(let i=0;i<12000;i++)csv.push([i,i%113,2000+Math.floor(i/37),i*7919%10000].join(',')+'\n')
  run([new File([points],'points.bin'),new File(csv,'measurements.csv'),new File([noise(32768)],'noise.bin')])
+}
+
+ui('project').onclick=()=>{
+ ui('shared').checked=true;ui('maximum').checked=true
+ ui('adaptive').checked=false;ui('gguf').checked=true;ui('deep').checked=false
+ run(async()=>{
+  ui('result').textContent='Loading public source files…'
+  return Promise.all(['collection.js','learned.js','universal.js','model.js','large.js','predictor.js'].map(async name=>{
+   const response=await fetch(name,{credentials:'omit'})
+   if(!response.ok)throw Error('Source demo requires a connection to this site.')
+   return new File([await response.blob()],name)
+  }))
+ })
 }

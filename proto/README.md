@@ -1,4 +1,4 @@
-# TasiaFS • Blood prototype 0.6
+# TasiaFS • Blood prototype 0.7
 
 [Run the example](https://tasia-ai.github.io/tasiafs/#demo) or open index.html in a modern browser. Choose files, download TasiaFS.tfs, then reopen it and download individual restored files. No server, npm or network request is needed to process files. The sample intentionally favors run-length encoding.
 
@@ -26,7 +26,7 @@ The legacy format is an in-memory archive, limited to 128 files, 32 MiB logical 
 
 ## TFP2 legacy reader and baseline
 
-The new writer selects the shortest of raw bytes, Blood RLE and Zstandard level 7 for each unique block. The independent Zstandard module in zstd.js comes from @bokuweb/zstd-wasm 0.0.28 (dist/web/zstd.wasm). See THIRD_PARTY.txt. Keep all seven scripts beside index.html for offline operation. Blood still owns byte comparison and RLE. The JS host implements adaptive selection, indexing and optional Gear-style splitting at 64–256 KiB. Fixed 256 KiB blocks remain the default.
+The new writer selects the shortest of raw bytes, Blood RLE and Zstandard level 7 for each unique block. The independent Zstandard module in zstd.js comes from @bokuweb/zstd-wasm 0.0.28 (dist/web/zstd.wasm). See THIRD_PARTY.txt. Keep all nine scripts beside index.html for offline operation. Blood still owns byte comparison and RLE. The JS host implements adaptive selection, indexing and optional Gear-style splitting at 64–256 KiB. Fixed 256 KiB blocks remain the default.
 
 TFP2 keeps the 8-byte prefix and SHA-256 trailer with new magic TFP2. All directory integers are little-endian. Two u16 counts (blocks, files) precede block descriptors (u32 original bytes, u32 stored bytes, u8 codec 0 raw / 1 RLE / 2 Zstd). Each file has u16 UTF-8 byte length, name bytes, u16 reference count and u16 block IDs. The reader limits total references to 640. Older readers cannot open TFP2.
 
@@ -84,3 +84,30 @@ From a full git clone with Python 3, Node 24 and the Linux KGB Archiver v1.0 CLI
     done
 
 Use Bash for the brace expansion. KGB −9 can require about 1.6 GB of memory. Each input is processed separately. No timing or memory comparison is implied. The mixed demo on the website instead combines the two numerical inputs and a shorter noise block into one archive.
+
+## 0.7 • learning across files
+
+With sharing enabled and 2–128 files totaling up to 8 MiB, the writer compares the complete standard archive with a TFC7 solid archive. Above that size it uses the standard path. Files are grouped by a greedy similarity estimate over sampled four-byte fingerprints. The encoder also tries the original order. Fingerprints only guide ordering. They never substitute for file contents.
+
+The TFC7 prefix is four ASCII magic bytes, a mode byte and a little-endian u32 uncompressed stream length. A compressed stream follows, then SHA-256 over prefix and compressed bytes. The uncompressed stream starts with a u8 count. Each directory entry has a u8 original position, unsigned LEB128 UTF-8 name length, name bytes and unsigned LEB128 file size. File bodies follow in directory order. The reader restores original selection order. The dictionary is implicit in prior decoded bytes. No external weights are required. A shared stream must be decoded as a unit.
+
+Mode 0 uses Zstandard level 12 or level 19 in Maximum search. For streams through 512 KiB including metadata, Maximum search also tests the order selected by Zstandard with the context mixer (1), BWT and context mixer (2), and the learned long-match predictor (3). The last model mixes 12 features using online weight updates. It tracks prior occurrences of a four-byte context and continues predicting from a matching passage until the prediction fails. Both sides start with identical state. The browser's source demo retrieves six public scripts from the same site. File picker operations stay local.
+
+### Reproduce the six real collections
+
+Use a full clone, Linux, Python 3, Node 24 and Debian kgb 1.0b4+ds-14.1 (KGB Archiver v1.0). Run the following in Bash from the repository root. The script checks real-inputs.sha256 before benchmarking. System files vary by installation. A mismatch means a different corpus and the numbers cannot be compared directly. The manifest contains hashes and relative filenames only. The seven site revisions are read from git. No generated inputs or user media enter this comparison.
+
+    set -eu
+    export LC_ALL=C
+    python3 real-inputs.py collections
+    node collections.cjs collections/*
+    for folder in collections/*; do
+      group=$(basename "$folder")
+      mkdir "restore-$group"
+      (cd "$folder" && kgb -9 "../../$group.kgb" *)
+      (cd "restore-$group" && kgb "../$group.kgb")
+      diff -qr "$folder" "restore-$group"
+      wc -c "$group.kgb"
+    done
+
+The Node runner verifies filenames, order and all restored bytes. Columns are group, file count, original bytes, standard bytes, shared bytes, winning archive bytes and winning mode. Both encoders receive the same basenames in byte-sorted order, one archive per group. All headers and checksums are included. TasiaFS evaluates fixed blocks with GGUF and Maximum search enabled, Deep mode off. KGB −9 can use around 1.6 GB. These collections informed tuning and are not held-out evaluation data. Results are specific to this corpus and say nothing about relative runtime.
