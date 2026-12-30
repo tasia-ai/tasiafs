@@ -54,6 +54,7 @@ async function standardPack(files,core,z,adaptive,deep){
 }
 async function restore(blob,core,z){
  const magic=await blob.slice(0,4).text()
+ if(magic==='TFI1')return recipeRestore(blob)
  if(magic==='TFA9')return aiRestore(blob,core)
  if(magic==='TFG9')return floatRestore(blob,core)
  if(magic==='TFQ9')return quantRestore(blob,core)

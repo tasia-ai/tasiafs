@@ -6,7 +6,7 @@
 #include <shlwapi.h>
 #include <stdio.h>
 #include <stdint.h>
-__asm__(".section .rdata,\"dr\"\n.globl html_start\nhtml_start:\n.incbin \"TasiaFS-0.9.html\"\n.globl html_end\nhtml_end:\n");
+__asm__(".section .rdata,\"dr\"\n.globl html_start\nhtml_start:\n.incbin \"TasiaFS-1.0.html\"\n.globl html_end\nhtml_end:\n");
 extern const unsigned char html_start[], html_end[];
 
 static int fail(void){
@@ -19,7 +19,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE previous,LPSTR command,int show)
        !PathAppendW(dir,L"TasiaFS"))return fail();
     if(!CreateDirectoryW(dir,NULL)&&GetLastError()!=ERROR_ALREADY_EXISTS)return fail();
     if((GetFileAttributesW(dir)&FILE_ATTRIBUTE_REPARSE_POINT)!=0)return fail();
-    if(!PathCombineW(path,dir,L"TasiaFS-0.9.html"))return fail();
+    if(!PathCombineW(path,dir,L"TasiaFS-1.0.html"))return fail();
     WCHAR temp[MAX_PATH];
     if(!GetTempFileNameW(dir,L"tfs",0,temp))return fail();
     HANDLE f=CreateFileW(temp,GENERIC_WRITE,0,NULL,TRUNCATE_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);

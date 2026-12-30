@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
  page=b.new_page()
  if os.getenv('OFFLINE'):
   page.context.set_offline(True)
-  page.goto(Path('TasiaFS-0.9.html').resolve().as_uri())
+  page.goto(Path('TasiaFS-1.0.html').resolve().as_uri())
  else:
   page.goto('http://127.0.0.1:%d/'%server.server_port)
  page.click('#project')

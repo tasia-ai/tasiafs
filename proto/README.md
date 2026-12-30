@@ -1,4 +1,4 @@
-# TasiaFS • Blood prototype 0.9
+# TasiaFS • Blood prototype 1.0
 
 [Run the example](https://tasia-ai.github.io/tasiafs/#demo) or open index.html in a modern browser. Choose files, download TasiaFS.tfs, then reopen it and download individual restored files. No server, npm or network request is needed to process files. The sample intentionally favors run-length encoding.
 
@@ -118,7 +118,7 @@ Maximum search now tries an additional model on independent blocks and solid str
 
 ### Downloads
 
-From the repository root run python3 desktop/bundle.py to build TasiaFS-0.9.html or python3 desktop/package.py with ziglang 0.13.0 to also build the Windows x64 ZIP. SHA256SUMS.txt covers the published downloads. The HTML embeds all JS, WebAssembly and third-party notices. File data stays local. The launcher writes the bundled app under LocalAppData and tries Edge app mode, then the default HTML application. It is unsigned. The offline app was browser-tested with networking disabled. The Windows launcher was cross-compiled and checked for the embedded bytes, but was not run on Windows. The prototype archives files and cannot mount volumes.
+From the repository root run python3 desktop/bundle.py to build TasiaFS-1.0.html or python3 desktop/package.py with ziglang 0.13.0 to also build the Windows x64 ZIP. SHA256SUMS.txt covers the published downloads. The HTML embeds all JS, WebAssembly and third-party notices. File data stays local. The launcher writes the bundled app under LocalAppData and tries Edge app mode, then the default HTML application. It is unsigned. The offline app was browser-tested with networking disabled. The Windows launcher was cross-compiled and checked for the embedded bytes, but was not run on Windows. The prototype archives files and cannot mount volumes.
 
 ### KGB Archiver 2 source experiment
 
@@ -161,3 +161,27 @@ The GGUF models are in [ggml-org/models](https://huggingface.co/ggml-org/models/
 | stories15M-q4_0.gguf | stories15M-q4_0.gguf | 66967fbece6dbe97886593fdbb73589584927e29119ec31f08090732d1861739 |
 
 The MP4 is private. The repository includes aggregate measurements only. The six old collections use real-inputs.py. The other three use installed Python 3.13 asyncio modules, 64x64 hicolor application PNGs, and Linux cut, sort, uniq and wc. Check input hashes against real-inputs-09.sha256.
+
+## 1.0 • bounded program synthesis
+
+The encoder searches a small instruction language on a single input up to 32 MiB. Search is heuristic. The result is the smallest measured candidate in that search, with no global optimality guarantee. The JavaScript search runs alongside the existing Blood/WebAssembly core. The decoder only accepts defined operations. It never evaluates archive bytes as code.
+
+A generic record can store literals, apply a learned integer recurrence with sparse indexed exceptions, or decompress a residual and reverse up to two filters. An affine instruction saves a seed of length k and coefficients a and b. Subsequent bytes follow (a × byte[i−k] + b) modulo 256 except at explicit edits. Stride filters cover modular differences, XOR, deinterleaving and second differences. An online ridge regression model learns probe costs from entropy, repeated bytes and other features. It ranks two-filter sequences. The best ranked sequences enter actual coding trials. Reconstruction only needs the selected program and residual data. No saved regression model is required.
+
+Additional layouts reconstruct a sample permutation, copy an exact repeated range, or reverse paired GGUF weight prediction. The encoder tries several MP4 widths or float split points. Quantized regions get separate coding decisions. Adaptive residual modes learn the next bit from a prefix and recent error magnitudes with different forgetting rates. This includes arithmetic coding and is distinct from the regression search. In the three recorded tests the learned two-filter proposals and the affine rule never won. Region coding and layout choices account for the observed gains. These are development results.
+
+TFI1 begins with its four magic bytes. Unsigned variable-length integers use seven low bits per byte and the high bit for continuation. It stores a length-prefixed UTF-8 basename, logical size, layout number, layout parameters, record count and original SHA-256. Each record stores its output and payload lengths, codec, filter count, operation/stride pairs and payload. The last 32 bytes contain SHA-256 of all preceding bytes. The decoder checks both digests. Neither digest authenticates who created the archive. Keep a separate backup.
+
+### Node 24 commands
+
+Run in the repository root. The CLI writes a new file only and refuses to overwrite an existing one. The browser also compares with the enabled older codecs. The CLI isolates the recipe trial.
+
+```sh
+node recipe.cjs pack input.bin trial.tfs
+node recipe.cjs verify trial.tfs input.bin
+node recipe.cjs restore trial.tfs recovered.bin
+node recipe.cjs control input.bin fixed.tfs
+node test-recipe.cjs
+```
+
+The fixed control disables filter synthesis, the affine search and the adaptive residual modes. It fixes the MP4 width at 36, uses a 16 KiB float prefix, and uses the previous fixed chunk boundaries for paired weights. It retains existing codec selection. This is a joint control and cannot isolate a benefit from the regression model alone. See results-10.csv for all archive sizes, including checksums and instructions. The same three single files and names were used as in 0.9. The original verified KGB v1 -9 results were reused after comparing the extracted files with the current inputs. The private video is excluded from this repository.

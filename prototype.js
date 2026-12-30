@@ -203,6 +203,7 @@ async function run(files,opening=false){
  links.forEach(url=>URL.revokeObjectURL(url));links=[]
  ui('downloads').replaceChildren()
  ui('metrics').hidden=true
+ ui('program').hidden=true
  ui('result').textContent='Checking blocks…'
  try{
   if(typeof files==='function')files=await files()
@@ -243,7 +244,18 @@ async function run(files,opening=false){
    }
    comparison=[comparison.replace(/\.$/,''),...report].filter(Boolean).join(' · ')
   }
+  if(!opening&&ui('recipes').checked&&files.length===1&&files[0].size>0&&files[0].size<=recipeLimit){
+   ui('result').textContent='Searching reconstruction programs…'
+   const trace={}
+   const candidate=await recipePack(files[0],false,trace)
+   const won=candidate.size<archive.size
+   comparison+=' · Recipe '+candidate.size.toLocaleString('en-US')+' B · '+(won?'selected':'retained earlier winner')
+   ui('listing').textContent=recipeListing(trace,won)
+   ui('program').hidden=false
+   if(won)archive=candidate
+  }
   const out=['TFM5','TFM9'].includes(await archive.slice(0,4).text()) ?await mpDecode(archive,core,z):await restore(archive,core,z)
+  if(opening&&out.listing){ui('listing').textContent=out.listing;ui('program').hidden=false}
   if(!opening){
    requireValid(files.length===out.files.length)
    for(let i=0;i<files.length;i++){
