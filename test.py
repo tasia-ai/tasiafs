@@ -14,9 +14,9 @@ with sync_playwright() as pw:
  page.uncheck("#deep")
  page.click('#sample',timeout=5000)
  def check(expected):
-  page.wait_for_function("!document.querySelector('#sample').disabled",timeout=120000)
+  page.wait_for_function("!document.querySelector('#sample').disabled",timeout=300000)
   msg=page.inner_text('#result')
-  print(msg,page.text_content("#methods"))
+  print(msg,page.text_content("#comparison"))
   assert expected in msg
  check('2 unique blocks out of 4')
  def download(i):

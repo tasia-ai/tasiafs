@@ -1,4 +1,4 @@
-# TasiaFS • Blood prototype 0.4
+# TasiaFS • Blood prototype 0.5
 
 [Run the example](https://tasia-ai.github.io/tasiafs/#demo) or open index.html in a modern browser. Choose files, download TasiaFS.tfs, then reopen it and download individual restored files. No server, npm or network request is needed to process files. The sample intentionally favors run-length encoding.
 
@@ -26,7 +26,7 @@ The legacy format is an in-memory archive, limited to 128 files, 32 MiB logical 
 
 ## TFP2 legacy reader and baseline
 
-The new writer selects the shortest of raw bytes, Blood RLE and Zstandard level 7 for each unique block. The independent Zstandard module in zstd.js comes from @bokuweb/zstd-wasm 0.0.28 (dist/web/zstd.wasm). See THIRD_PARTY.txt. Keep all five scripts beside index.html for offline operation. Blood still owns byte comparison and RLE. The JS host implements adaptive selection, indexing and optional Gear-style splitting at 64–256 KiB. Fixed 256 KiB blocks remain the default.
+The new writer selects the shortest of raw bytes, Blood RLE and Zstandard level 7 for each unique block. The independent Zstandard module in zstd.js comes from @bokuweb/zstd-wasm 0.0.28 (dist/web/zstd.wasm). See THIRD_PARTY.txt. Keep all six scripts beside index.html for offline operation. Blood still owns byte comparison and RLE. The JS host implements adaptive selection, indexing and optional Gear-style splitting at 64–256 KiB. Fixed 256 KiB blocks remain the default.
 
 TFP2 keeps the 8-byte prefix and SHA-256 trailer with new magic TFP2. All directory integers are little-endian. Two u16 counts (blocks, files) precede block descriptors (u32 original bytes, u32 stored bytes, u8 codec 0 raw / 1 RLE / 2 Zstd). Each file has u16 UTF-8 byte length, name bytes, u16 reference count and u16 block IDs. The reader limits total references to 640. Older readers cannot open TFP2.
 
@@ -50,3 +50,13 @@ TFP4 adds codec 5. For each bit position the encoder counts transitions from 0 a
 TFSB starts with magic TFSB, a little-endian u32 manifest length (maximum 16 MiB), UTF-8 JSON manifest, SHA-256 of that manifest and concatenated unique frames. Each file entry is [name, original size, frames]. Each 16 MiB segment (last may be shorter) has [encoded length, frame SHA-256 hex] or [0, earlier unique frame index]. Empty files have zero frames. Each unique segment contains one self-contained TFP4 file. Exact segment reuse works across files. Within a frame, normal block-level deduplication applies. Delta matching across different large-file segments is not implemented. Reads and verification operate in segments rather than allocating one array for the whole input.
 
 Use LARGE=1 python3 test.py for the 128 MiB plus three bytes round trip, including repeated random segments and a truncated archive. Use BENCHMARK=/path/to/file python3 test.py for a local GGUF + mixer run. The same browser test covers the 64 MiB example when LARGE is set.
+
+## 0.5 • TFM5 reversible MP4 layout
+
+For a single classic MP4 through 32 MiB, the browser tries a second archive and compares exact total sizes. Larger files continue through TFSB. Unsupported inputs use the normal writer. No re-encoding, media decoding, external dictionary or source file is required for restoration.
+
+The parser accepts a single contiguous mdat with a 32-bit size, up to 256 KiB of other boxes, and one to eight tracks with stsz variable sizes, stsc and stco. It verifies sample coverage with no gaps or overlaps. The encoder removes the mdat box from the metadata, transposes sample size words and stores chunk positions as per-track differences in global chunk rank. Chunk order and sample lengths recover absolute offsets. Track-specific planes group the first W and last 12 non-overlapping bytes of samples by column. AVC's first four bytes are XORed against the expected single-unit length. The residual preserves exceptions. Remaining bytes stay in sample order per track. Fast mode compares W = 16 and 36. Deep mode tries 12, 16, 24, 36, 48 and 64 and also evaluates bit mixing on non-AVC residuals.
+
+TFM5 uses big-endian fields. Magic (4), W (1), original mdat offset (4), original size (4), name length (2), record count (2), UTF-8 name, then descriptors with mode (1), raw length (4) and stored length (4). Payloads follow in order, first metadata, then each track's column plane and up to 256 KiB per residual block. Modes 0, 1, 2 mean raw, Zstd and bit mixer. SHA-256 covers all preceding bytes. Keep backups. Readers before 0.5 cannot open TFM5.
+
+Run node test-mp4.cjs with Node 24 and ffmpeg with libx264 for generated audio/video checks, both metadata placements, fragmented-file fallback and truncation. BENCHMARK=/path/to/video.mp4 python3 test.py also reopens the browser download and checks every byte.

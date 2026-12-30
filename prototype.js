@@ -193,8 +193,16 @@ async function run(files,opening=false){
  ui('result').textContent='Checking blocks…'
  try{
   const core=await engine(),z=await zstd()
-  const {archive,baseline}=opening?{archive:files[0]}:await pack(files,core,z,ui("adaptive").checked,ui("deep").checked)
-  const out=await restore(archive,core,z)
+  let {archive,baseline}=opening?{archive:files[0]}:await pack(files,core,z,ui("adaptive").checked,ui("deep").checked)
+  let comparison=''
+  if(!opening&&files.length===1&&ui('mp4').checked){
+   const candidate=await mpEncode(files[0],z,ui('deep').checked)
+   if(candidate){
+    comparison='Standard archive · '+archive.size.toLocaleString('en-US')+' bytes. MP4 layout · '+candidate.size.toLocaleString('en-US')+' bytes.'
+    if(candidate.size<archive.size)archive=candidate
+   }
+  }
+  const out=await archive.slice(0,4).text()==='TFM5'?await mpDecode(archive,core,z):await restore(archive,core,z)
   if(!opening){
    requireValid(files.length===out.files.length)
    for(let i=0;i<files.length;i++){
@@ -204,11 +212,12 @@ async function run(files,opening=false){
    download(archive,'TasiaFS.tfs')
   }
   ui('result').textContent=(opening?'Checksum verified':'Round trip verified')+' · '+out.logical.toLocaleString('en-US')+' bytes → '+archive.size.toLocaleString('en-US')+' bytes on disk · '+out.unique+' unique blocks out of '+out.count
+  if(out.mp4)ui('result').textContent=ui('result').textContent.split(' on disk')[0]+' on disk · MP4 tracks · '+out.mp4+' samples'
   const diff=out.logical-archive.size
   ui('metrics').hidden=false
   ui('gain').textContent=out.logical?(diff<0?'Grew by ':'Saved ')+(100*Math.abs(diff)/out.logical).toFixed(3)+'%':'Empty volume'
   ui('sizes').textContent=Math.abs(diff).toLocaleString('en-US')+' bytes '+(diff<0?'added':'saved')
-  ui('comparison').textContent=opening?'':'Same blocks with 0.2 codecs · '+baseline.toLocaleString('en-US')+' bytes. Extra savings · '+(baseline-archive.size).toLocaleString('en-US')+' bytes.'
+  ui('comparison').textContent=comparison?comparison:opening?'':'Same blocks with 0.2 codecs · '+baseline.toLocaleString('en-US')+' bytes. Extra savings · '+(baseline-archive.size).toLocaleString('en-US')+' bytes.'
   ui('fill').style.width=Math.min(100,100*archive.size/(out.logical||1))+'%'
   ui('fill').style.background=diff<0?'#ffa087':'var(--a)'
   ui('methods').textContent=['Raw','RLE','Zstd','Delta','Mixer','GGUF'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
