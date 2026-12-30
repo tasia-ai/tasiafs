@@ -6,10 +6,13 @@ with sync_playwright() as pw:
  page=b.new_page()
  page.on('pageerror',lambda e: print(e))
  page.goto(sys.argv[1] if len(sys.argv)>1 else Path('index.html').resolve().as_uri())
- for action in ["snap","sensor","telemetry"]:
+ for action in ["multi","snap","sensor","telemetry"]:
   page.click("#"+action)
   page.wait_for_function("!document.querySelector('#sample').disabled",timeout=60000)
   print(page.inner_text("#comparison"),page.inner_text("#result"),page.inner_text("#methods"))
+  if action=='multi':
+   assert 'Stride 1' in page.inner_text('#methods') and 'Decimal 1' in page.inner_text('#methods')
+   continue
   assert dict(snap="Delta 60",sensor="Mixer 1",telemetry="GGUF 1")[action] in page.inner_text("#methods")
  page.uncheck("#deep")
  page.click('#sample',timeout=5000)

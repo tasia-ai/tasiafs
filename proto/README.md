@@ -1,4 +1,4 @@
-# TasiaFS • Blood prototype 0.5
+# TasiaFS • Blood prototype 0.6
 
 [Run the example](https://tasia-ai.github.io/tasiafs/#demo) or open index.html in a modern browser. Choose files, download TasiaFS.tfs, then reopen it and download individual restored files. No server, npm or network request is needed to process files. The sample intentionally favors run-length encoding.
 
@@ -26,7 +26,7 @@ The legacy format is an in-memory archive, limited to 128 files, 32 MiB logical 
 
 ## TFP2 legacy reader and baseline
 
-The new writer selects the shortest of raw bytes, Blood RLE and Zstandard level 7 for each unique block. The independent Zstandard module in zstd.js comes from @bokuweb/zstd-wasm 0.0.28 (dist/web/zstd.wasm). See THIRD_PARTY.txt. Keep all six scripts beside index.html for offline operation. Blood still owns byte comparison and RLE. The JS host implements adaptive selection, indexing and optional Gear-style splitting at 64–256 KiB. Fixed 256 KiB blocks remain the default.
+The new writer selects the shortest of raw bytes, Blood RLE and Zstandard level 7 for each unique block. The independent Zstandard module in zstd.js comes from @bokuweb/zstd-wasm 0.0.28 (dist/web/zstd.wasm). See THIRD_PARTY.txt. Keep all seven scripts beside index.html for offline operation. Blood still owns byte comparison and RLE. The JS host implements adaptive selection, indexing and optional Gear-style splitting at 64–256 KiB. Fixed 256 KiB blocks remain the default.
 
 TFP2 keeps the 8-byte prefix and SHA-256 trailer with new magic TFP2. All directory integers are little-endian. Two u16 counts (blocks, files) precede block descriptors (u32 original bytes, u32 stored bytes, u8 codec 0 raw / 1 RLE / 2 Zstd). Each file has u16 UTF-8 byte length, name bytes, u16 reference count and u16 block IDs. The reader limits total references to 640. Older readers cannot open TFP2.
 
@@ -60,3 +60,27 @@ The parser accepts a single contiguous mdat with a 32-bit size, up to 256 KiB of
 TFM5 uses big-endian fields. Magic (4), W (1), original mdat offset (4), original size (4), name length (2), record count (2), UTF-8 name, then descriptors with mode (1), raw length (4) and stored length (4). Payloads follow in order, first metadata, then each track's column plane and up to 256 KiB per residual block. Modes 0, 1, 2 mean raw, Zstd and bit mixer. SHA-256 covers all preceding bytes. Keep backups. Readers before 0.5 cannot open TFM5.
 
 Run node test-mp4.cjs with Node 24 and ffmpeg with libx264 for generated audio/video checks, both metadata placements, fragmented-file fallback and truncation. BENCHMARK=/path/to/video.mp4 python3 test.py also reopens the browser download and checks every byte.
+
+## 0.6 • general-purpose search
+
+TFP6 retains the TFP4 frame layout. The reader also opens TFP1–4, TFM5 and TFSB. Codecs 6, 8 and 9 prefix the payload with a big-endian u32. For 6 this stores the stride (1–256) plus 256 if a second pass was used. Blood computes byte differences modulo 256 and reverses them after Zstd decompression. The writer ranks widths using differences in the first 4096 bytes. Codec 10 replaces decimal runs up to nine digits with same-width differences from the preceding row (modulo the field width), then applies Zstd. Leading zeros are preserved.
+
+Maximum search adds codec 7, an adaptive logistic mixer with contexts of zero to six bytes and a binary arithmetic coder. Codecs 8 and 9 store the primary row of a cyclic Burrows–Wheeler transform followed by move-to-front ranks coded with Zstd or codec 7. Maximum search is CPU intensive and independent of Deep mode. Trials only replace the current block when the result including side information is smaller. Empty and incompressible inputs can still grow due to framing. The AI component learns on previously seen bits during encoding and decoding. No network or external model is required.
+
+### Size benchmark
+
+From a full git clone with Python 3, Node 24 and the Linux KGB Archiver v1.0 CLI (Debian kgb 1.0b4+ds-14.1), run the following in a fresh directory under the project root. The fixture script reads the 0.5 HTML and README directly from git history. The filename english.txt denotes that concatenation. Other fixtures include the shipped Zstd WebAssembly module, deterministic random bytes and two synthetic numerical patterns.
+
+    python3 fixtures.py samples
+    node benchmark.cjs samples/{english.txt,zstd.wasm,measurements.csv,points.bin,noise.bin}
+    cd samples
+    for level in 3 9; do
+      mkdir "restore-$level"
+      for file in english.txt zstd.wasm measurements.csv points.bin noise.bin; do
+        kgb "-$level" "$file.$level.kgb" "$file"
+        (cd "restore-$level" && kgb "../$file.$level.kgb" && cmp "$file" "../$file")
+        wc -c "$file" "$file.$level.kgb"
+      done
+    done
+
+Use Bash for the brace expansion. KGB −9 can require about 1.6 GB of memory. Each input is processed separately. No timing or memory comparison is implied. The mixed demo on the website instead combines the two numerical inputs and a shorter noise block into one archive.

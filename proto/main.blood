@@ -78,3 +78,31 @@ test "delta is reversible" {
     assert delta(a, mut b) == 3
     assert b[0] == 1 && b[1] == 7 && b[2] == 0
 }
+
+// Reversible interleaved byte differences, modulo 256.
+@export("tfs_stride")
+pub fn stride(src: [u8], mut dst: [u8], step: u32, inverse: u32) -> i32 {
+    let width = step.to_u64()
+    if width == 0 || width > src.len() || src.len() != dst.len() { return -1 }
+    for i in 0..width { dst[i] = src[i] }
+    for i in width..src.len() {
+        let v = src[i].to_u32()
+        if inverse == 0 {
+            dst[i] = ((256 + v - src[i-width].to_u32()) % 256).to_u8()
+        } else {
+            dst[i] = ((v + dst[i-width].to_u32()) % 256).to_u8()
+        }
+    }
+    src.len().to_i32()
+}
+
+test "stride wraps and handles partial records" {
+    let a: Vec<u8> = [255, 7, 0, 5, 1]
+    let b: Vec<u8> = [0, 0, 0, 0, 0]
+    let c: Vec<u8> = [0, 0, 0, 0, 0]
+    assert stride(a, mut b, 2, 0) == 5
+    assert b[2] == 1 && b[3] == 254
+    assert stride(b, mut c, 2, 1) == 5
+    assert equal(a,c)
+    assert stride(a, mut c, 0, 1) == -1
+}
