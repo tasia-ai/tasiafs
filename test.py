@@ -6,17 +6,17 @@ with sync_playwright() as pw:
  page=b.new_page()
  page.on('pageerror',lambda e: print(e))
  page.goto(sys.argv[1] if len(sys.argv)>1 else Path('index.html').resolve().as_uri())
- for action in ["snap","sensor"]:
+ for action in ["snap","sensor","telemetry"]:
   page.click("#"+action)
   page.wait_for_function("!document.querySelector('#sample').disabled",timeout=60000)
   print(page.inner_text("#comparison"),page.inner_text("#result"),page.inner_text("#methods"))
-  assert ("Delta 60" if action=="snap" else "Mixer 1") in page.inner_text("#methods")
+  assert dict(snap="Delta 60",sensor="Mixer 1",telemetry="GGUF 1")[action] in page.inner_text("#methods")
  page.uncheck("#deep")
  page.click('#sample',timeout=5000)
  def check(expected):
   page.wait_for_function("!document.querySelector('#sample').disabled",timeout=120000)
   msg=page.inner_text('#result')
-  print(msg)
+  print(msg,page.text_content("#methods"))
   assert expected in msg
  check('2 unique blocks out of 4')
  def download(i):
@@ -53,6 +53,31 @@ with sync_playwright() as pw:
  page.set_input_files('#openVolume',item(raw+hashlib.sha256(raw).digest()))
  check('Checksum verified')
  assert download(0)==b'abc'
+ if os.getenv('LARGE'):
+  page.click('#big')
+  check('64 unique blocks out of 256')
+  assert download(0).startswith(b'TFSB')
+  import tempfile
+  page.uncheck('#adaptive')
+  page.uncheck('#gguf')
+  with tempfile.TemporaryDirectory() as temp:
+   path=Path(temp)/'large.bin'
+   chunk=os.urandom(16*1024**2)
+   path.write_bytes(chunk+os.urandom(len(chunk))+chunk*6+b'end')
+   page.set_input_files('#choose',str(path))
+   check('Round trip verified')
+   with page.expect_download() as dl: page.locator('#downloads a').first.click()
+   path2=Path(temp)/'large.tfs'
+   dl.value.save_as(path2)
+   assert path2.stat().st_size<34*1024**2
+   page.set_input_files('#openVolume',str(path2))
+   check('Checksum verified')
+   with page.expect_download() as dl: page.locator('#downloads a').first.click()
+   assert dl.value.path().read_bytes()==path.read_bytes()
+   with path2.open('r+b') as dst: dst.truncate(path2.stat().st_size-1)
+   page.set_input_files('#openVolume',str(path2))
+   check('Invalid')
+  page.check('#gguf')
  if os.getenv('BENCHMARK'):
   f=Path(os.environ['BENCHMARK'])
   for adaptive in [False]:

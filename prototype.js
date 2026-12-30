@@ -1,5 +1,5 @@
 // Blood owns byte comparison and the codec. The host owns the block index and I/O.
-const BLOCK=262144, LIMIT=32*1024*1024
+const BLOCK=262144, FRAME_LIMIT=32*1024*1024
 const requireValid=ok=>{if(!ok) throw Error('Invalid, damaged or oversized TasiaFS volume.')}
 const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('')
 async function engine(){
@@ -67,15 +67,16 @@ function parseDirectory(buf){
  requireValid(pos===buf.length)
  return [blocks,entries]
 }
-async function pack(files,core,z,adaptive=false,deep=false){
+async function packFrame(files,core,z,adaptive=false,deep=false){
  let baseline=0
  const originals=[], perPosition=new Map()
  const table=new Map(),blocks=[],entries=[],payload=[]
- requireValid(files.length && files.length<=128 && files.reduce((s,f)=>s+f.size,0)<=LIMIT)
+ requireValid(files.length && files.length<=128 && files.reduce((s,f)=>s+f.size,0)<=FRAME_LIMIT)
  for(const file of files){
   const ids=[]
   for await(const data of split(file,adaptive)){
-   ui('result').textContent='Packing '+(entries.length+1)+' / '+files.length+' · block '+(ids.length+1)
+   checkpoint()
+   ui('result').textContent=segmentLabel+'Packing '+(entries.length+1)+' / '+files.length+' · block '+(ids.length+1)
    if(deep||ids.length%8===0)await new Promise(resolve=>setTimeout(resolve,0))
    const key=await digest(data)
    let item=table.get(key)
@@ -110,6 +111,10 @@ async function pack(files,core,z,adaptive=false,deep=false){
     const mixed=mixBits(data)
     if(mixed.length<encoded.length){encoded=mixed;codec=4}
    }
+   if(ui('gguf').checked && encoded.length>modelSize+4){
+    const trained=markov(data)
+    if(trained.length<encoded.length){encoded=trained;codec=5}
+   }
    blocks.push([data.length,encoded.length,codec])
    payload.push(encoded)
   }
@@ -117,18 +122,18 @@ async function pack(files,core,z,adaptive=false,deep=false){
  }
  const header=directory(blocks,entries)
  requireValid(header.length<=262144)
- const prefix=new Uint8Array([84,70,80,51,0,0,0,0])
+ const prefix=new Uint8Array([84,70,80,52,0,0,0,0])
  new DataView(prefix.buffer).setUint32(4,header.length,true)
  const body=new Blob([prefix,header,...payload])
  return {archive:new Blob([body,await crypto.subtle.digest('SHA-256',await body.arrayBuffer())]),baseline:baseline+header.length+40}
 }
-async function restore(blob,core,z){
- requireValid(blob.size>=40 && blob.size<=LIMIT+262184)
+async function restoreFrame(blob,core,z){
+ requireValid(blob.size>=40 && blob.size<=FRAME_LIMIT+262184)
  const all=new Uint8Array(await blob.arrayBuffer()),body=all.subarray(0,-32)
  requireValid(core('equal',new Uint8Array(await crypto.subtle.digest('SHA-256',body)),all.subarray(-32)))
  const view=new DataView(body.buffer)
  const version=view.getUint32(0)
- requireValid(version===0x54465031||version===0x54465032||version===0x54465033)
+ requireValid(version===0x54465031||version===0x54465032||version===0x54465033||version===0x54465034)
  let offset=8+view.getUint32(4,true)
  requireValid(offset<=262152 && offset<=body.length)
  const [blocks,entries]=version!==0x54465031?parseDirectory(body.subarray(8,offset)):JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body.subarray(8,offset)))
@@ -136,10 +141,11 @@ async function restore(blob,core,z){
  let size=0,logical=0,count=0
  const chunks=[]
  for(const [n,m,tag] of blocks){
+  checkpoint()
   let c=tag
   if(version===0x54465031)c=m===n?0:1
-  requireValid(c===0?m===n:(c===1||c===2||(version===0x54465033&&(c===3||c===4)))&&m<n)
-  requireValid(Number.isInteger(n)&&Number.isInteger(m)&&m>0&&m<=n&&n<=BLOCK&&(size+=n)<=LIMIT&&offset+m<=body.length)
+  requireValid(c===0?m===n:(c===1||c===2||(version>=0x54465033&&(c===3||c===4)||(version===0x54465034&&c===5)))&&m<n)
+  requireValid(Number.isInteger(n)&&Number.isInteger(m)&&m>0&&m<=n&&n<=BLOCK&&(size+=n)<=FRAME_LIMIT&&offset+m<=body.length)
   const data=body.subarray(offset,offset+m)
   offset+=m
   if(c===3){
@@ -147,6 +153,7 @@ async function restore(blob,core,z){
    const ref=chunks[data[0]+256*data[1]]
    requireValid(ref && ref.length===n)
    chunks.push(core('delta',ref,z(data.subarray(2),n)))
+  }else if(c===5){chunks.push(markov(data,n))
   }else if(c===4){
    await new Promise(resolve=>setTimeout(resolve,0))
    chunks.push(mixBits(data,n))
@@ -156,7 +163,7 @@ async function restore(blob,core,z){
  const files=entries.map(([name,ids])=>{
   requireValid(typeof name==='string'&&name.length>0&&name.length<=512&&Array.isArray(ids)&&(count+=ids.length)<=640)
   return new File(ids.map(id=>{
-   requireValid(Number.isInteger(id)&&id>=0&&id<chunks.length&&(logical+=chunks[id].length)<=LIMIT)
+   requireValid(Number.isInteger(id)&&id>=0&&id<chunks.length&&(logical+=chunks[id].length)<=FRAME_LIMIT)
    return chunks[id]
   }),name)
  })
@@ -175,6 +182,11 @@ function download(file,name){
 async function run(files,opening=false){
  const buttons=document.querySelectorAll('#demo button,#demo input')
  buttons.forEach(b=>b.disabled=true)
+ segmentLabel=''
+ cancelled=false
+ ui('stop').hidden=false
+ ui('stop').disabled=false
+ ui('stop').onclick=()=>{cancelled=true;ui('result').textContent='Cancelling…'}
  links.forEach(url=>URL.revokeObjectURL(url));links=[]
  ui('downloads').replaceChildren()
  ui('metrics').hidden=true
@@ -186,8 +198,9 @@ async function run(files,opening=false){
   if(!opening){
    requireValid(files.length===out.files.length)
    for(let i=0;i<files.length;i++){
-    requireValid(files[i].name===out.files[i].name && await digest(await files[i].arrayBuffer())===await digest(await out.files[i].arrayBuffer()))
+    requireValid(files[i].name===out.files[i].name && await sameBytes(files[i],out.files[i]))
    }
+   checkpoint()
    download(archive,'TasiaFS.tfs')
   }
   ui('result').textContent=(opening?'Checksum verified':'Round trip verified')+' · '+out.logical.toLocaleString('en-US')+' bytes → '+archive.size.toLocaleString('en-US')+' bytes on disk · '+out.unique+' unique blocks out of '+out.count
@@ -198,10 +211,10 @@ async function run(files,opening=false){
   ui('comparison').textContent=opening?'':'Same blocks with 0.2 codecs · '+baseline.toLocaleString('en-US')+' bytes. Extra savings · '+(baseline-archive.size).toLocaleString('en-US')+' bytes.'
   ui('fill').style.width=Math.min(100,100*archive.size/(out.logical||1))+'%'
   ui('fill').style.background=diff<0?'#ffa087':'var(--a)'
-  ui('methods').textContent=['Raw','RLE','Zstd','Delta','Mixer'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
+  ui('methods').textContent=['Raw','RLE','Zstd','Delta','Mixer','GGUF'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
   out.files.forEach(f=>download(f,f.name))
  }catch(err){ui('result').textContent='Could not process files. '+err.message}
- finally{buttons.forEach(b=>b.disabled=false)}
+ finally{ui("stop").hidden=true;buttons.forEach(b=>b.disabled=false)}
 }
 ui('sample').onclick=()=>{
  const common=new Uint8Array(BLOCK).fill(65)
@@ -221,6 +234,7 @@ function noise(n){
  })
 }
 ui('snap').onclick=()=>{
+ ui('gguf').checked=false
  ui('adaptive').checked=false;ui('deep').checked=false
  const master=noise(BLOCK*4)
  run(Array.from({length:16},(_,i)=>{
@@ -230,8 +244,24 @@ ui('snap').onclick=()=>{
  }))
 }
 ui('sensor').onclick=()=>{
+ ui('gguf').checked=false
  ui('adaptive').checked=false;ui('deep').checked=true
  const bytes=noise(BLOCK)
  for(let i=0;i<bytes.length;i++)bytes[i]&=31
  run([new File([bytes],'sensor.bin')])
+}
+ui('telemetry').onclick=()=>{
+ ui('gguf').checked=true;ui('deep').checked=false;ui('adaptive').checked=false
+ const data=noise(BLOCK)
+ let last=0
+ for(let i=0;i<data.length;i++){
+  if(data[i]<224)data[i]=last^(1<<(data[i]&7))
+  last=data[i]
+ }
+ run([new File([data],'transitions.bin')])
+}
+ui('big').onclick=()=>{
+ ui('adaptive').checked=false;ui('gguf').checked=false;ui('deep').checked=false
+ const segment=new Blob([noise(SEGMENT)])
+ run([new File(Array(4).fill(segment),'four-segments.bin')])
 }
