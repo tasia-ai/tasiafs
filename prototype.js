@@ -193,7 +193,7 @@ function download(file,name){
  ui('downloads').append(link)
 }
 async function run(files,opening=false){
- const buttons=document.querySelectorAll('#demo button,#demo input')
+ const buttons=document.querySelectorAll('#demo button,#demo input,#demo select')
  buttons.forEach(b=>b.disabled=true)
  segmentLabel=''
  cancelled=false
@@ -211,13 +211,39 @@ async function run(files,opening=false){
   let {archive,baseline,comparison=""}=opening?{archive:files[0]}:await pack(files,core,z,ui("adaptive").checked,ui("deep").checked)
 
   if(!opening&&files.length===1&&ui('mp4').checked){
-   const candidate=await mpEncode(files[0],z,ui('deep').checked)
+   const model=ui('ai').value
+   const trials=model==='0'||files[0].size>AI_LIMIT?[]:model==='both'?[2,32]:[model==='32'?32:2]
+   const candidate=await mpEncode(files[0],z,ui('deep').checked||model==='both',trials)
    if(candidate){
     comparison='Standard archive · '+archive.size.toLocaleString('en-US')+' bytes. MP4 layout · '+candidate.size.toLocaleString('en-US')+' bytes.'
     if(candidate.size<archive.size)archive=candidate
    }
   }
-  const out=await archive.slice(0,4).text()==='TFM5'?await mpDecode(archive,core,z):await restore(archive,core,z)
+  if(!opening&&ui('ai').value!=='0'){
+   const report=['Best before full-file trials '+archive.size.toLocaleString('en-US')+' B']
+   const total=files.reduce((n,f)=>n+f.size,0)
+   const eligible=total<=AI_LIMIT
+   const smart=ui('ai').value==='smart'
+   const movie=files.length===1&&await files[0].slice(4,8).text()==='ftyp'
+   const gg=eligible&&files.length===1&&files[0].size>=16388&&files[0].size%4===0&&await files[0].slice(0,4).text()==='GGUF'
+   function compare(label,candidate){
+    report.push(label+' '+candidate.size.toLocaleString('en-US')+' B')
+    if(candidate.size<archive.size)archive=candidate
+   }
+   if(!eligible)report.push('AI skipped above 32 MiB')
+   else if(smart&&!gg&&(movie||total>2097152))report.push('Smart skipped general prediction')
+   else for(const mib of ui('ai').value==='both'?[2,32]:[smart?2:Number(ui('ai').value)]){
+    checkpoint()
+    if(!smart||!gg)compare(mib+' MiB',await aiPack(files,mib))
+    if(gg){
+     const q=await quantPack(files[0],mib)
+     if(q)compare('Q4/Q8 '+mib+' MiB',q)
+     if(!smart||!q)compare('GGUF '+mib+' MiB',await floatPack(files[0],mib))
+    }
+   }
+   comparison=[comparison.replace(/\.$/,''),...report].filter(Boolean).join(' · ')
+  }
+  const out=['TFM5','TFM9'].includes(await archive.slice(0,4).text()) ?await mpDecode(archive,core,z):await restore(archive,core,z)
   if(!opening){
    requireValid(files.length===out.files.length)
    for(let i=0;i<files.length;i++){
@@ -228,7 +254,8 @@ async function run(files,opening=false){
   }
   ui('result').textContent=(opening?'Checksum verified':'Round trip verified')+' · '+out.logical.toLocaleString('en-US')+' bytes → '+archive.size.toLocaleString('en-US')+' bytes on disk · '+out.unique+' unique blocks out of '+out.count
   if(out.mp4)ui('result').textContent=ui('result').textContent.split(' on disk')[0]+' on disk · MP4 tracks · '+out.mp4+' samples'
-  if(out.solid)ui('result').textContent=ui('result').textContent.split(' on disk')[0]+' on disk · '+out.files.length+' files in one shared stream'
+  if(out.solid&&out.files.length===1)ui('result').textContent=ui('result').textContent.split(' on disk')[0]+' on disk · 1 file'
+  if(out.solid&&out.files.length>1)ui('result').textContent=ui('result').textContent.split(' on disk')[0]+' on disk · '+out.files.length+' files in one shared stream'
   const diff=out.logical-archive.size
   ui('metrics').hidden=false
   ui('gain').textContent=out.logical?(diff<0?'Grew by ':'Saved ')+(100*Math.abs(diff)/out.logical).toFixed(3)+'%':'Empty volume'
@@ -236,7 +263,7 @@ async function run(files,opening=false){
   ui('comparison').textContent=comparison?comparison:opening?'':'Same blocks with 0.2 codecs · '+baseline.toLocaleString('en-US')+' bytes. Extra savings · '+(baseline-archive.size).toLocaleString('en-US')+' bytes.'
   ui('fill').style.width=Math.min(100,100*archive.size/(out.logical||1))+'%'
   ui('fill').style.background=diff<0?'#ffa087':'var(--a)'
-  ui('methods').textContent=out.solid?'Shared · '+out.solid:['Raw','RLE','Zstd','Delta','Mixer','GGUF','Stride','Context','BWT-Zstd','BWT-Context','Decimal','Extended'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
+  ui('methods').textContent=out.solid?out.solid:['Raw','RLE','Zstd','Delta','Mixer','GGUF','Stride','Context','BWT-Zstd','BWT-Context','Decimal','Extended','AI 2 MiB','AI 32 MiB'].map((name,i)=>name+' '+out.codecs.filter(x=>x===i).length).join(' / ')
   out.files.forEach(f=>download(f,f.name))
  }catch(err){ui('result').textContent='Could not process files. '+err.message}
  finally{ui("stop").hidden=true;buttons.forEach(b=>b.disabled=false)}

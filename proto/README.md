@@ -1,4 +1,4 @@
-# TasiaFS • Blood prototype 0.8
+# TasiaFS • Blood prototype 0.9
 
 [Run the example](https://tasia-ai.github.io/tasiafs/#demo) or open index.html in a modern browser. Choose files, download TasiaFS.tfs, then reopen it and download individual restored files. No server, npm or network request is needed to process files. The sample intentionally favors run-length encoding.
 
@@ -118,10 +118,46 @@ Maximum search now tries an additional model on independent blocks and solid str
 
 ### Downloads
 
-From the repository root run python3 desktop/bundle.py to build TasiaFS-0.8.html or python3 desktop/package.py with ziglang 0.13.0 to also build the Windows x64 ZIP. SHA256SUMS.txt covers the published downloads. The HTML embeds all JS, WebAssembly and third-party notices. File data stays local. The launcher writes the bundled app under LocalAppData and tries Edge app mode, then the default HTML application. It is unsigned. The offline app was browser-tested with networking disabled. The Windows launcher was cross-compiled and checked for the embedded bytes, but was not run on Windows. The prototype archives files and cannot mount volumes.
+From the repository root run python3 desktop/bundle.py to build TasiaFS-0.9.html or python3 desktop/package.py with ziglang 0.13.0 to also build the Windows x64 ZIP. SHA256SUMS.txt covers the published downloads. The HTML embeds all JS, WebAssembly and third-party notices. File data stays local. The launcher writes the bundled app under LocalAppData and tries Edge app mode, then the default HTML application. It is unsigned. The offline app was browser-tested with networking disabled. The Windows launcher was cross-compiled and checked for the embedded bytes, but was not run on Windows. The prototype archives files and cannot mount volumes.
 
 ### KGB Archiver 2 source experiment
 
 [SourceForge, KGB Archiver 2 beta 2](https://sourceforge.net/projects/kgbarchiver/files/KGB%20Archiver%202/2.0%20beta%202/) offers KGB_Archiver_2beta2_src.zip. The copy inspected had SHA-256 a2adc43f05d7fe03ef9f0cdee072cc5704ef939f055e8240bf9fd97db854ca7a. The PAQ7 engine in paq7/paq7.cpp was tested separately with a local stream harness, with NOASM, GNU C++98, -O3, -fwrapv and MEM set to 0x4000 shifted left by 9 before encoder construction. No PAQ7 code is included in TasiaFS.
 
 For each group we concatenated the original contents in LC_ALL=C basename order. A fresh process compressed the stream, flushed it, and another process decoded the known number of bytes. All decoded streams matched via cmp. This experiment excludes the file list and KGB container. It does not measure the Windows application's archive output and should not be ranked against complete TasiaFS archives.
+
+## 0.9 • online prediction and reversible GGUF transforms
+
+The standard and shared archive readers remain available. Blood/WebAssembly provides the existing core. The new experiments run in JavaScript. No remote inference, pretrained LLM or separate dictionary is required. The model sizes describe a sparse online logistic predictor with 524,288 or 8,388,608 Float32 weights. Both use the same context features, a 16 MiB count table, a 2 MiB position table and additional scratch space. Peak memory exceeds the weight size. The predictor estimates each bit from previous bits. Encoder and decoder initialize the same weights and apply the same updates. The base mixer trains independently of the residual predictor. Trials compare complete byte lengths and ties keep the earlier candidate.
+
+Smart mode tries the 2 MiB predictor on ordinary groups up to 2 MiB, and uses specialized trials on eligible MP4 and GGUF files. Forced AI trials cover groups up to 32 MiB. Larger inputs still use the standard packer. Use Compare both with Maximum, GGUF, shared history and MP4 layouts on for the most extensive search. The full search can take minutes and needs a desktop browser with adequate memory. Retain the original files. No cross-platform guarantee is made for experimental floating-point codecs.
+
+* TFA9 uses the collection index for one or more files, a model-size byte, a little-endian decoded length and an arithmetic-coded payload.
+* TFM9 retains the MP4 sample permutation. Modes 3 and 4 identify learned metadata or sample-boundary records. The audio and video are never transcoded.
+* TFG9 tries a repeated byte range, a learned prefix of up to 16 KiB, and range coding on transformed 32-bit words. Its stride predictor can code word differences without converting bit patterns to floats.
+* TFQ9 scans little-endian GGUF v3 descriptors for compatible Q4_0 and Q8_0 matrices with the same shape. It saves the offsets and block count, estimates scales and nibbles, and preserves every correction. A recurring column template can be reconstructed from the last 128 rows. The tail separates likely scale bytes. The first up to 512 KiB before the pair uses the online predictor. Other bytes use independent Zstandard or stored chunks. Some models have no compatible matrix pair or no useful correlation.
+* All four formats include SHA-256 over the preceding archive bytes. This detects accidental damage. It does not authenticate the sender.
+
+### Reproduce the benchmarks
+
+Run Node 24 from the repository root. Supply flat directories, one per archive. The runner includes original basenames. Place each large single file in its own directory. Each test extracts the candidate and compares all filenames and bytes. Timings are milliseconds from a single run, with other processes active. The first line is encode time. The verification line includes encoding and decoding.
+
+```sh
+node ai09.cjs ./collection
+MIB=2 node ai09.cjs ./collection
+MIB=32 node ai09.cjs ./collection
+FLOAT=1 MIB=2 node ai09.cjs ./gguf
+QUANT=1 MIB=32 node ai09.cjs ./paired-gguf
+MP=1 MIB=2 node ai09.cjs ./video
+```
+
+Repeat each specialized test with both MIB values. An unsupported specialized trial can be skipped. Use the smallest complete archive for each group. The default benchmark uses the 0.8 maximum block and solid trials plus the deep MP4 layout search. KGB means Linux KGB Archiver v1 at -9 with one archive per directory and the same sorted basenames. This comparison excludes the v2 beta. The nine small sets and both GGUF inputs informed development. They are unsuitable for estimating average savings on arbitrary files.
+
+The GGUF models are in [ggml-org/models](https://huggingface.co/ggml-org/models/tree/main/tinyllamas). For matching sizes use the recorded local filenames.
+
+| Download | Local basename | SHA-256 |
+| --- | --- | --- |
+| stories260K.gguf | stories.gguf | 270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d |
+| stories15M-q4_0.gguf | stories15M-q4_0.gguf | 66967fbece6dbe97886593fdbb73589584927e29119ec31f08090732d1861739 |
+
+The MP4 is private. The repository includes aggregate measurements only. The six old collections use real-inputs.py. The other three use installed Python 3.13 asyncio modules, 64x64 hicolor application PNGs, and Linux cut, sort, uniq and wc. Check input hashes against real-inputs-09.sha256.

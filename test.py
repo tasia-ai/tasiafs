@@ -6,6 +6,7 @@ with sync_playwright() as pw:
  page=b.new_page()
  page.on('pageerror',lambda e: print(e))
  page.goto(sys.argv[1] if len(sys.argv)>1 else Path('index.html').resolve().as_uri())
+ page.select_option("#ai","0")
  for action in ["multi","snap","sensor","telemetry"]:
   page.click("#"+action)
   page.wait_for_function("!document.querySelector('#sample').disabled",timeout=60000)

@@ -126,7 +126,7 @@ function permute(media,lanes,width,reading,planes){
  }
  return out
 }
-async function mpEncode(file,z,deep){
+async function mpEncode(file,z,deep,models=[]){
  if(file.size>FRAME_LIMIT||file.size<64)return null
  const bytes=new Uint8Array(await file.arrayBuffer())
  if(new DataView(bytes.buffer).getUint32(4)!==0x66747970)return null
@@ -163,8 +163,21 @@ async function mpEncode(file,z,deep){
   if(!best||cost<best.cost)best={cost,width,planes,heads}
  }
  if(!best)return null
+ // TFM9 learns on metadata and sample boundaries. Retain the coded media bodies.
+ async function improve(record,data){
+  if(data.length<64||data.length>BLOCK)return
+  for(const mib of models){
+   const trial=await neural(data,mib)
+   if(trial.length<record.payload.length){
+    record.payload=trial
+    record.mode=mib===2?3:4
+   }
+  }
+ }
+ await improve(first,meta)
  const records=[first]
  for(let j=0;j<lanes.length;j++){
+  await improve(best.heads[j],best.planes[2*j])
   records.push(best.heads[j])
   const data=best.planes[2*j+1]
   for(let i=0;i<data.length;i+=BLOCK){
@@ -177,7 +190,7 @@ async function mpEncode(file,z,deep){
  if(name.length>2048||file.name.length>512)return null
  const header=new Uint8Array(17+name.length+9*records.length)
  const v=new DataView(header.buffer)
- header.set([84,70,77,53,best.width])
+ header.set([84,70,77,records.some(r=>r.mode>2)?57:53,best.width])
  v.setUint32(5,at);v.setUint32(9,file.size)
  v.setUint16(13,name.length);v.setUint16(15,records.length)
  header.set(name,17)
@@ -202,11 +215,11 @@ async function mpDecode(blob,core,z){
  for(let i=0;i<nr;i++){
   checkpoint()
   const mode=bytes[pos],n=v.getUint32(pos+1),m=v.getUint32(pos+5)
-  requireValid(n<=BLOCK&&(total+=n)<=size&&mode<=2&&(mode===0?m===n:m>0&&m<n)&&offset+m<=body.length)
+  requireValid(n<=BLOCK&&(total+=n)<=size&&mode<=(bytes[3]===57?4:2)&&(mode===0?m===n:m>0&&m<n)&&offset+m<=body.length)
   const data=body.subarray(offset,offset+m)
   if(mode===2)await new Promise(resolve=>setTimeout(resolve,0))
-  parts.push(mode===0?data.slice():mode===1?z(data,n):mixBits(data,n))
-  codecs.push([0,2,4][mode])
+  parts.push(mode===0?data.slice():mode===1?z(data,n):mode===2?mixBits(data,n):await neural(data,mode===3?2:32,n))
+  codecs.push([0,2,4,12,13][mode])
   pos+=9;offset+=m
  }
  requireValid(total===size&&offset===body.length)

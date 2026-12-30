@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
  page=b.new_page()
  if os.getenv('OFFLINE'):
   page.context.set_offline(True)
-  page.goto(Path('TasiaFS-0.8.html').resolve().as_uri())
+  page.goto(Path('TasiaFS-0.9.html').resolve().as_uri())
  else:
   page.goto('http://127.0.0.1:%d/'%server.server_port)
  page.click('#project')
@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
  assert 'Round trip verified' in page.inner_text('#result')
  with page.expect_download() as dl: page.locator('#downloads a').first.click()
  data=dl.value.path().read_bytes()
- assert data[:4] in (b'TFC7',b'TFC8')
+ assert data[:4] in (b'TFC7',b'TFC8',b'TFA9')
  def open_archive(buf):
   page.set_input_files('#openVolume',dict(name='test.tfs',mimeType='application/octet-stream',buffer=buf))
   wait()
